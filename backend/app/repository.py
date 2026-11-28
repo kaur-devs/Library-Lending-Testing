@@ -118,6 +118,27 @@ async def fine_for_loan(db: AsyncSession, loan_id: int) -> Fine | None:
     return result.scalar_one_or_none()
 
 
+async def unpaid_fines_for_member(
+    db: AsyncSession, member_id: int, limit: int = DEFAULT_LIMIT
+) -> list[tuple[Fine, Loan]]:
+    """Fines this member has not paid, with the loan each belongs to.
+
+    `Fine.paid_at == None` is deliberate and is not the same as
+    `is None`. SQLAlchemy overloads `==` on a column to build SQL, and
+    only that form compiles to `paid_at IS NULL`. Writing `is None`
+    here evaluates in Python, is always False, and silently returns
+    every fine ever charged.
+    """
+    result = await db.execute(
+        select(Fine, Loan)
+        .join(Loan, Loan.id == Fine.loan_id)
+        .where(Loan.member_id == member_id, Fine.paid_at == None)
+        .order_by(Fine.charged_at.desc())
+        .limit(_capped(limit))
+    )
+    return [(fine, loan) for fine, loan in result.all()]
+
+
 async def add(db: AsyncSession, row: Book | Loan | Fine | Member) -> None:
     db.add(row)
     await db.flush()
