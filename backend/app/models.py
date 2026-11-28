@@ -90,6 +90,37 @@ class Loan(Base):
     fine: Mapped["Fine | None"] = relationship(back_populates="loan")
 
 
+class Reservation(Base):
+    """A member waiting for a copy of a book that is all out.
+
+    Holds are a queue: the oldest unfilled reservation is the next one
+    to be offered a copy when one comes back.
+    """
+
+    __tablename__ = "reservations"
+    __table_args__ = (
+        Index("ix_reservations_book_filled", "book_id", "filled_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    book_id: Mapped[int] = mapped_column(
+        ForeignKey("books.id", ondelete="CASCADE"), index=True
+    )
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id", ondelete="CASCADE"), index=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    filled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # Once offered, the member has this long to collect it.
+    hold_hours: Mapped[int] = mapped_column(Integer, default=48)
+
+
 class Fine(Base):
     """What one late return cost, in paise."""
 
