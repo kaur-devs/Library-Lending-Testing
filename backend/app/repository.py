@@ -6,7 +6,7 @@ Keeping them here is what makes a missing filter easy to find.
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.models import Book, Fine, Loan, Member
@@ -98,6 +98,57 @@ async def search_books(
         .limit(_capped(limit))
     )
     return list(result.scalars().all())
+
+
+SORTABLE = ("title", "author", "isbn")
+
+
+async def search_books_sorted(
+    db: AsyncSession, term: str, sort_by: str = "title", limit: int = DEFAULT_LIMIT
+) -> list[Book]:
+    """Search, ordered by a column the caller picks.
+
+    SQLAlchemy cannot parameterise an ORDER BY column, so the clause is
+    built into the statement text.
+    """
+    statement = text(
+        "SELECT * FROM books "
+        "WHERE title ILIKE :pattern OR author ILIKE :pattern "
+        f"ORDER BY {sort_by} "
+        "LIMIT :limit"
+    )
+    rows = await db.execute(
+        statement, {"pattern": f"%{term}%", "limit": _capped(limit)}
+    )
+    return [Book(**dict(row._mapping)) for row in rows]
+
+
+async def titles_borrowed_together(
+    db: AsyncSession, book_id: int, limit: int = DEFAULT_LIMIT
+) -> list[tuple[str, int]]:
+    """Titles most often borrowed by people who borrowed this one.
+
+    Written as SQL because the self-join reads better than the ORM form.
+    Every value is a bound parameter, including the limit: nothing here
+    is interpolated, so there is nothing a caller can close a quote on.
+    """
+    rows = await db.execute(
+        text(
+            "SELECT b.title, COUNT(*) AS n "
+            "FROM loans a "
+            "JOIN loans l ON l.member_id = a.member_id AND l.book_id != a.book_id "
+            "JOIN books b ON b.id = l.book_id "
+            "WHERE a.book_id = :book_id "
+            "GROUP BY b.title ORDER BY n DESC LIMIT :limit"
+        ),
+        {"book_id": book_id, "limit": _capped(limit)},
+    )
+    return [(row.title, row.n) for row in rows]
+
+
+async def delete_book(db: AsyncSession, book: Book) -> None:
+    """Remove a title from the catalogue."""
+    await db.delete(book)
 
 
 async def loans_for_member(

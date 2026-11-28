@@ -6,7 +6,7 @@ Reading is open. Anything that changes the catalogue goes through
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app import repository
@@ -99,3 +99,45 @@ async def update_copies(
     await db.commit()
 
     return as_out(book, await copies_available(db, book))
+
+
+@router.get("/search/sorted", response_model=list[BookOut])
+async def search_sorted(
+    q: str = Query(min_length=1, max_length=128),
+    sort_by: str = Query(default="title"),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> list[BookOut]:
+    """Search the catalogue, ordered by a column the caller names."""
+    books = await repository.search_books_sorted(db, q, sort_by, limit)
+    free = await availability_for(db, books)
+    return [as_out(book, free.get(book.id, 0)) for book in books]
+
+
+@router.get("/{book_id}/borrowed-with", response_model=list[dict])
+async def borrowed_with(
+    book_id: int,
+    limit: int = Query(default=50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    """Titles often borrowed alongside this one."""
+    pairs = await repository.titles_borrowed_together(db, book_id, limit)
+    return [{"title": title, "times": times} for title, times in pairs]
+
+
+@router.delete("/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def withdraw_book(
+    book_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Take a title out of the catalogue for good."""
+    book = await repository.get_book(db, book_id)
+    if book is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No such book."
+        )
+
+    await repository.delete_book(db, book)
+    await db.commit()
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
