@@ -77,6 +77,23 @@ async def count_on_loan_by_book(
     return {book_id: count for book_id, count in rows}
 
 
+async def count_held_by_member(
+    db: AsyncSession, book_id: int, member_id: int
+) -> int:
+    """How many copies of this title this member has out right now."""
+    return (
+        await db.execute(
+            select(func.count())
+            .select_from(Loan)
+            .where(
+                Loan.book_id == book_id,
+                Loan.member_id == member_id,
+                Loan.returned_at.is_(None),
+            )
+        )
+    ).scalar_one()
+
+
 async def list_books(db: AsyncSession, limit: int = DEFAULT_LIMIT) -> list[Book]:
     result = await db.execute(select(Book).order_by(Book.title).limit(_capped(limit)))
     return list(result.scalars().all())

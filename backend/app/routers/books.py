@@ -36,8 +36,7 @@ async def list_books(
     db: AsyncSession = Depends(get_db),
 ) -> list[BookOut]:
     books = await repository.list_books(db, limit=limit)
-    free = await availability_for(db, books)
-    return [as_out(book, free.get(book.id, 0)) for book in books]
+    return [as_out(book, await copies_available(db, book)) for book in books]
 
 
 @router.get("/search", response_model=list[BookOut])

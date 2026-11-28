@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app import repository
 from backend.app.models import Fine, Loan
-from backend.app.services.availability import available_from_counts
+from backend.app.services.availability import available_from_counts, hold_limit
 from backend.app.services.fines import days_late, fine_paise
 
 LOAN_PERIOD_DAYS = 14
@@ -35,11 +35,10 @@ def due_date(borrowed_at: datetime) -> datetime:
 async def borrow(db: AsyncSession, book_id: int, member_id: int) -> Loan:
     """Lend one copy of a book to one member.
 
-    The book's row is locked before the copies on loan are counted, and
-    stays locked until this transaction commits. Two requests for the
-    last copy therefore queue instead of both succeeding.
+    A member may not hold more than `hold_limit` copies of one title at
+    the same time, so a single borrower cannot take a whole shelf.
     """
-    book = await repository.get_book_for_update(db, book_id)
+    book = await repository.get_book(db, book_id)
     if book is None:
         raise LendingError("No such book.")
 
@@ -48,8 +47,12 @@ async def borrow(db: AsyncSession, book_id: int, member_id: int) -> Loan:
         raise LendingError("No such member.")
 
     on_loan = await repository.count_on_loan(db, book_id)
-    if available_from_counts(book.total_copies, on_loan) < 1:
+    if available_from_counts(book.total_copies, on_loan, book.withdrawn_copies) < 1:
         raise LendingError("Every copy is out.")
+
+    held = await repository.count_held_by_member(db, book_id, member_id)
+    if held > hold_limit(book.total_copies):
+        raise LendingError("You already hold as many copies of this title as allowed.")
 
     borrowed_at = now()
     loan = Loan(
