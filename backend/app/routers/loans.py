@@ -8,8 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app import repository
 from backend.app.db import get_db
 from backend.app.models import Loan
-from backend.app.schemas import BorrowIn, FineOut, LoanOut
-from backend.app.services.lending import LendingError, borrow, lateness, return_loan
+from backend.app.schemas import BorrowerSummary, BorrowIn, FineOut, LoanOut
+from backend.app.services.lending import (
+    LendingError,
+    borrow,
+    lateness,
+    now,
+    return_loan,
+)
 
 router = APIRouter(prefix="/loans", tags=["loans"])
 
@@ -19,7 +25,7 @@ def as_out(loan: Loan) -> LoanOut:
     return LoanOut(
         id=loan.id,
         book_id=loan.book_id,
-        member_id=loan.member_id,
+        borrower_id=loan.member_id,
         borrowed_at=loan.borrowed_at,
         due_at=loan.due_at,
         returned_at=loan.returned_at,
@@ -58,7 +64,7 @@ async def loans_for_member(
     limit: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
 ) -> list[LoanOut]:
-    loans = await repository.loans_for_member(db, member_id, limit)
+    loans = await repository.loans_for_member(db, limit, member_id)
     return [as_out(loan) for loan in loans]
 
 
@@ -85,4 +91,40 @@ async def fine_for_loan(
         amount_paise=fine.amount_paise if fine else 0,
         days_late=lateness(loan),
         paid=fine is not None and fine.paid_at is not None,
+    )
+
+
+@router.get("/borrower/{borrower_id}/summary", response_model=BorrowerSummary)
+async def borrower_summary(
+    borrower_id: int, db: AsyncSession = Depends(get_db)
+) -> BorrowerSummary:
+    """Everything the desk needs about one borrower, in one call.
+
+    The loans table on the dashboard used to make four requests to build
+    this row. One endpoint keeps the four counts consistent with each
+    other, which four separate calls cannot promise.
+    """
+    loans = await repository.loans_for_member(db, borrower_id, limit=200)
+
+    out_now = 0
+    overdue_now = 0
+    returned_ever = 0
+    moment = now()
+
+    for loan in loans:
+        if loan.returned_at is None:
+            out_now += 1
+            if loan.due_at < moment:
+                overdue_now += 1
+        else:
+            returned_ever += 1
+
+    unpaid_paise = await repository.unpaid_total_for_member(db, borrower_id)
+
+    return BorrowerSummary(
+        borrower_id=borrower_id,
+        out_now=out_now,
+        overdue_now=overdue_now,
+        returned_ever=returned_ever,
+        unpaid_paise=unpaid_paise,
     )
