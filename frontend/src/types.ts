@@ -28,3 +28,12 @@ export interface Fine {
   days_late: number;
   paid: boolean;
 }
+
+export interface Reservation {
+  id: number;
+  book_id: number;
+  member_id: number;
+  created_at: string;
+  filled_at: string | null;
+  hold_hours: number;
+}
