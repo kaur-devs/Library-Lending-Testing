@@ -35,11 +35,10 @@ def due_date(borrowed_at: datetime) -> datetime:
 async def borrow(db: AsyncSession, book_id: int, member_id: int) -> Loan:
     """Lend one copy of a book to one member.
 
-    The book's row is locked before the copies on loan are counted, and
-    stays locked until this transaction commits. Two requests for the
-    last copy therefore queue instead of both succeeding.
+    Availability is worked out by the same helper the transfer service
+    uses, so a copy promised to another branch is not also lent out.
     """
-    book = await repository.get_book_for_update(db, book_id)
+    book = await repository.get_book(db, book_id)
     if book is None:
         raise LendingError("No such book.")
 

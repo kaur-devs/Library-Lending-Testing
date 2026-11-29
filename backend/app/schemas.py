@@ -24,7 +24,7 @@ class BookOut(BaseModel):
     title: str
     author: str
     total_copies: int
-    copies_available: int
+    available: int
 
 
 class BorrowIn(BaseModel):
@@ -46,3 +46,20 @@ class FineOut(BaseModel):
     amount_paise: int
     days_late: int
     paid: bool
+
+
+class TransferIn(BaseModel):
+    book_id: int = Field(ge=1)
+    to_branch_id: int = Field(ge=1)
+    copies: int = Field(default=1, ge=1, le=50)
+
+
+class TransferOut(BaseModel):
+    id: int
+    book_id: int
+    from_branch_id: int
+    to_branch_id: int
+    copies: int
+    requested_at: datetime
+    expected_at: datetime
+    arrived: bool

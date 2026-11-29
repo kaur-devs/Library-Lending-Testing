@@ -6,10 +6,10 @@ Keeping them here is what makes a missing filter easy to find.
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.models import Book, Fine, Loan, Member
+from backend.app.models import Book, Fine, Loan, Member, Transfer
 
 # Nothing may ask for an unbounded list.
 DEFAULT_LIMIT = 50
@@ -118,6 +118,35 @@ async def fine_for_loan(db: AsyncSession, loan_id: int) -> Fine | None:
     return result.scalar_one_or_none()
 
 
-async def add(db: AsyncSession, row: Book | Loan | Fine | Member) -> None:
+async def transfers_for_branch(
+    db: AsyncSession, branch_id: int, limit: int = DEFAULT_LIMIT
+) -> list[Transfer]:
+    """Transfers heading to this branch, newest first."""
+    result = await db.execute(
+        select(Transfer)
+        .where(Transfer.to_branch_id == branch_id)
+        .order_by(Transfer.requested_at.desc())
+        .limit(_capped(limit))
+    )
+    return list(result.scalars().all())
+
+
+async def transfers_awaiting(
+    db: AsyncSession, branch_id: int, order: str = "requested_at"
+) -> list[tuple[int, str, int]]:
+    """Transfers to this branch that have not arrived, for the van sheet."""
+    rows = await db.execute(
+        text(
+            "SELECT t.id, b.title, t.copies "
+            "FROM transfers t JOIN books b ON b.id = t.book_id "
+            "WHERE t.to_branch_id = :branch_id AND t.arrived_at IS NULL "
+            f"ORDER BY t.{order}"
+        ),
+        {"branch_id": branch_id},
+    )
+    return [(row.id, row.title, row.copies) for row in rows]
+
+
+async def add(db: AsyncSession, row: Book | Loan | Fine | Member | Transfer) -> None:
     db.add(row)
     await db.flush()
