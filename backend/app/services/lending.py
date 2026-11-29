@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app import repository
 from backend.app.models import Fine, Loan
 from backend.app.services.availability import available_from_counts
-from backend.app.services.fines import days_late, fine_paise
+from backend.app.services.fines import days_late, total_owed
 
 LOAN_PERIOD_DAYS = 14
 
@@ -77,7 +77,7 @@ async def return_loan(db: AsyncSession, loan_id: int) -> tuple[Loan, Fine | None
 
     loan.returned_at = now()
 
-    owed = fine_paise(loan.due_at, loan.returned_at)
+    owed = total_owed(loan.due_at, loan.returned_at)
     fine: Fine | None = None
     if owed > 0:
         fine = Fine(loan_id=loan.id, amount_paise=owed)

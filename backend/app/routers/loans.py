@@ -9,7 +9,13 @@ from backend.app import repository
 from backend.app.db import get_db
 from backend.app.models import Loan
 from backend.app.schemas import BorrowIn, FineOut, LoanOut
-from backend.app.services.lending import LendingError, borrow, lateness, return_loan
+from backend.app.services.lending import (
+    LendingError,
+    borrow,
+    lateness,
+    now,
+    return_loan,
+)
 
 router = APIRouter(prefix="/loans", tags=["loans"])
 
@@ -85,4 +91,49 @@ async def fine_for_loan(
         amount_paise=fine.amount_paise if fine else 0,
         days_late=lateness(loan),
         paid=fine is not None and fine.paid_at is not None,
+    )
+
+
+@router.get("/member/{member_id}/unpaid", response_model=list[FineOut])
+async def unpaid_fines(
+    member_id: int, db: AsyncSession = Depends(get_db)
+) -> list[FineOut]:
+    """Every fine this member still owes."""
+    rows = await repository.unpaid_fines_for_member(db, member_id)
+    return [
+        FineOut(
+            loan_id=fine.loan_id,
+            amount_paise=fine.amount_paise,
+            days_late=lateness(loan),
+            paid=False,
+        )
+        for fine, loan in rows
+    ]
+
+
+@router.post("/{loan_id}/fine/waive", response_model=FineOut)
+async def waive_fine(
+    loan_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> FineOut:
+    """Forgive a fine the branch has decided not to collect.
+
+    Marking it paid rather than deleting it keeps the history: the fine
+    was charged, and then it was written off.
+    """
+    loan = await repository.get_loan(db, loan_id)
+    if loan is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No such loan."
+        )
+
+    fine = await repository.fine_for_loan(db, loan_id)
+    fine.paid_at = now()
+    await db.commit()
+
+    return FineOut(
+        loan_id=loan_id,
+        amount_paise=fine.amount_paise,
+        days_late=lateness(loan),
+        paid=True,
     )
