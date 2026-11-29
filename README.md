@@ -58,6 +58,16 @@ value and comparing it against a stored timestamp raises.
 A copy is on loan while its loan has no `returned_at`. Copies available
 is `total_copies` minus the number on loan, floored at zero.
 
+A copy withdrawn for repair is still owned and still counted in
+`total_copies`, but nobody can borrow it.
+
+## Borrowing limits
+
+One member may hold at most **a third of the copies of any one title** at
+the same time, **rounded down**, and never fewer than one. So a title
+with 10 copies allows 3 per member, a title with 2 copies allows 1, and a
+title with a single copy is still lendable.
+
 Borrowing takes a row lock on the book before it counts, so two people
 cannot both be given the last copy.
 

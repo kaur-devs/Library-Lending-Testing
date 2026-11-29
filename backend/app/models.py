@@ -52,6 +52,9 @@ class Book(Base):
     # Copies owned, not copies free. Availability is worked out from loans.
     total_copies: Mapped[int] = mapped_column(Integer, default=1)
 
+    # Owned but off the shelf for repair. Still counted in total_copies.
+    withdrawn_copies: Mapped[int] = mapped_column(Integer, default=0)
+
     loans: Mapped[list["Loan"]] = relationship(back_populates="book")
 
 
