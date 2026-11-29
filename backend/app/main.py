@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from backend.app.db import engine
 from backend.app.models import Base
-from backend.app.routers import books, loans
+from backend.app.routers import books, loans, renewals
 
 logging.basicConfig(level=logging.INFO)
 
@@ -37,6 +37,7 @@ app = FastAPI(title="Library Lending", version="1.0.0", lifespan=lifespan)
 
 app.include_router(books.router)
 app.include_router(loans.router)
+app.include_router(renewals.router)
 
 
 @app.get("/health")

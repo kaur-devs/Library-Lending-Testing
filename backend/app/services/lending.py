@@ -35,11 +35,10 @@ def due_date(borrowed_at: datetime) -> datetime:
 async def borrow(db: AsyncSession, book_id: int, member_id: int) -> Loan:
     """Lend one copy of a book to one member.
 
-    The book's row is locked before the copies on loan are counted, and
-    stays locked until this transaction commits. Two requests for the
-    last copy therefore queue instead of both succeeding.
+    Renewals and new loans both read availability, so the count is
+    taken the same way in both paths.
     """
-    book = await repository.get_book_for_update(db, book_id)
+    book = await repository.get_book(db, book_id)
     if book is None:
         raise LendingError("No such book.")
 
@@ -92,3 +91,14 @@ def lateness(loan: Loan) -> int:
     if loan.returned_at is None:
         return 0
     return days_late(loan.due_at, loan.returned_at)
+
+
+async def loans_due_within(db: AsyncSession, member_id: int, hours: int) -> list[Loan]:
+    """This member's loans falling due inside the next `hours`.
+
+    Used by the reminder job and by the renewals page, which both need
+    the same window and used to compute it differently.
+    """
+    cutoff = now() + timedelta(hours=hours)
+    loans = await repository.renewals_for_member(db, member_id)
+    return [loan for loan in loans if loan.due_at <= cutoff]

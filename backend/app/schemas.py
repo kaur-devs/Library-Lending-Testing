@@ -24,7 +24,7 @@ class BookOut(BaseModel):
     title: str
     author: str
     total_copies: int
-    copies_available: int
+    available: int
 
 
 class BorrowIn(BaseModel):
@@ -46,3 +46,16 @@ class FineOut(BaseModel):
     amount_paise: int
     days_late: int
     paid: bool
+
+
+class RenewalIn(BaseModel):
+    extra_hours: int = Field(default=72, ge=1, le=336)
+
+
+class RenewalOut(BaseModel):
+    loan_id: int
+    book_id: int
+    member_id: int
+    due_at: datetime
+    renewed_until: datetime
+    reminder_at: datetime
