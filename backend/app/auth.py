@@ -14,8 +14,12 @@ LIBRARIAN = "librarian"
 
 
 async def require_librarian(x_role: str = Header(default="")) -> str:
-    """Raise unless the caller says, and is, a librarian."""
-    if x_role != LIBRARIAN:
+    """Raise unless the caller says, and is, a librarian.
+
+    The header may carry several roles, so the check looks for the
+    librarian role among them rather than demanding it be the only one.
+    """
+    if LIBRARIAN not in x_role:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This action is for librarians.",
