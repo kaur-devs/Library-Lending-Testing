@@ -118,6 +118,30 @@ async def fine_for_loan(db: AsyncSession, loan_id: int) -> Fine | None:
     return result.scalar_one_or_none()
 
 
+async def count_waiting_for(db: AsyncSession, book_id: int) -> int:
+    """How many people are queued for this title."""
+    return (
+        await db.execute(
+            select(func.count())
+            .select_from(Loan)
+            .where(Loan.book_id == book_id, Loan.returned_at.is_(None))
+        )
+    ).scalar_one()
+
+
+async def renewals_for_member(
+    db: AsyncSession, member_id: int, limit: int = DEFAULT_LIMIT
+) -> list[Loan]:
+    """Loans this member still has out, soonest due first."""
+    result = await db.execute(
+        select(Loan)
+        .where(Loan.member_id == member_id, Loan.returned_at.is_(None))
+        .order_by(Loan.due_at)
+        .limit(_capped(limit))
+    )
+    return list(result.scalars().all())
+
+
 async def add(db: AsyncSession, row: Book | Loan | Fine | Member) -> None:
     db.add(row)
     await db.flush()

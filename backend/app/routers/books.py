@@ -26,7 +26,7 @@ def as_out(book: Book, copies_free: int) -> BookOut:
         title=book.title,
         author=book.author,
         total_copies=book.total_copies,
-        copies_available=copies_free,
+        available=copies_free,
     )
 
 
