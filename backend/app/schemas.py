@@ -35,7 +35,7 @@ class BorrowIn(BaseModel):
 class LoanOut(BaseModel):
     id: int
     book_id: int
-    borrower_id: int
+    member_id: int
     borrowed_at: datetime
     due_at: datetime
     returned_at: datetime | None = None
@@ -46,13 +46,3 @@ class FineOut(BaseModel):
     amount_paise: int
     days_late: int
     paid: bool
-
-
-class BorrowerSummary(BaseModel):
-    """What one borrower currently has, for the librarian's desk view."""
-
-    borrower_id: int
-    out_now: int
-    overdue_now: int
-    returned_ever: int
-    unpaid_paise: int
