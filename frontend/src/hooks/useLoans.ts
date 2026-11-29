@@ -19,13 +19,7 @@ export function useLoans(memberId: number) {
           setError(null);
         }
       })
-      .catch((problem: Error) => {
-        // Without this the spinner never stops when the request fails.
-        if (live) {
-          setError(problem.message);
-        }
-      })
-      .finally(() => {
+      .then(() => {
         if (live) {
           setLoading(false);
         }

@@ -118,6 +118,18 @@ async def fine_for_loan(db: AsyncSession, loan_id: int) -> Fine | None:
     return result.scalar_one_or_none()
 
 
+async def unpaid_total_for_member(db: AsyncSession, member_id: int) -> int:
+    """Paise this member still owes across every unpaid fine."""
+    total = (
+        await db.execute(
+            select(func.coalesce(func.sum(Fine.amount_paise), 0))
+            .join(Loan, Loan.id == Fine.loan_id)
+            .where(Loan.member_id == member_id, Fine.paid_at.is_(None))
+        )
+    ).scalar_one()
+    return int(total)
+
+
 async def add(db: AsyncSession, row: Book | Loan | Fine | Member) -> None:
     db.add(row)
     await db.flush()

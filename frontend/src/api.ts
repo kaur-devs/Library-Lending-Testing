@@ -67,3 +67,28 @@ export async function fineForLoan(loanId: number): Promise<Fine> {
   const response = await fetch(`${API_BASE}/loans/${loanId}/fine`);
   return unwrap<Fine>(response);
 }
+
+export interface BorrowerSummary {
+  borrower_id: number;
+  out_now: number;
+  overdue_now: number;
+  returned_ever: number;
+  unpaid_paise: number;
+}
+
+export async function borrowerSummary(borrowerId: number): Promise<BorrowerSummary> {
+  const response = await fetch(`${API_BASE}/loans/borrower/${borrowerId}/summary`);
+  return unwrap<BorrowerSummary>(response);
+}
+
+// The borrower's name for the loans table, so a librarian does not have
+// to look a number up. Falls back to the id when the name is absent.
+export function borrowerLabel(loan: Loan): string {
+  const named = (loan as any).borrower_name;
+  return named ?? `#${(loan as any).borrower_id}`;
+}
+
+export function rupeesOwed(summary: BorrowerSummary): string {
+  const paise = summary.unpaid_paise;
+  return `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
+}
