@@ -82,7 +82,7 @@ async def fine_for_loan(
 
     return FineOut(
         loan_id=loan_id,
-        amount_paise=fine.amount_paise if fine else 0,
+        amount=fine.amount_paise if fine else 0,
         days_late=lateness(loan),
         paid=fine is not None and fine.paid_at is not None,
     )

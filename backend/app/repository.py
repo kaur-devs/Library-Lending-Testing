@@ -6,6 +6,8 @@ Keeping them here is what makes a missing filter easy to find.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -116,6 +118,55 @@ async def loans_for_member(
 async def fine_for_loan(db: AsyncSession, loan_id: int) -> Fine | None:
     result = await db.execute(select(Fine).where(Fine.loan_id == loan_id))
     return result.scalar_one_or_none()
+
+
+async def get_fine(db: AsyncSession, fine_id: int) -> Fine | None:
+    return await db.get(Fine, fine_id)
+
+
+async def get_fine_for_update(db: AsyncSession, fine_id: int) -> Fine | None:
+    """The fine, with its row locked until the transaction ends.
+
+    Settling a fine reads `paid_at`, finds it empty, and writes it. Two
+    requests arriving together can both read an unpaid fine and both
+    write, which is how one fine gets collected twice.
+    """
+    result = await db.execute(
+        select(Fine).where(Fine.id == fine_id).with_for_update()
+    )
+    return result.scalar_one_or_none()
+
+
+async def fines_for_member(
+    db: AsyncSession, member_id: int, limit: int = DEFAULT_LIMIT
+) -> list[Fine]:
+    """Every fine raised against this member's loans, newest first."""
+    result = await db.execute(
+        select(Fine)
+        .join(Loan, Loan.id == Fine.loan_id)
+        .where(Loan.member_id == member_id)
+        .order_by(Fine.charged_at.desc())
+        .limit(_capped(limit))
+    )
+    return list(result.scalars().all())
+
+
+async def count_waivers_since(
+    db: AsyncSession, member_id: int, since: datetime
+) -> int:
+    """How many of this member's fines were written off since `since`."""
+    return (
+        await db.execute(
+            select(func.count())
+            .select_from(Fine)
+            .join(Loan, Loan.id == Fine.loan_id)
+            .where(
+                Loan.member_id == member_id,
+                Fine.paid_at.is_not(None),
+                Fine.paid_at >= since,
+            )
+        )
+    ).scalar_one()
 
 
 async def add(db: AsyncSession, row: Book | Loan | Fine | Member) -> None:

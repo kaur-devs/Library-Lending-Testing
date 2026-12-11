@@ -43,6 +43,34 @@ class LoanOut(BaseModel):
 
 class FineOut(BaseModel):
     loan_id: int
-    amount_paise: int
+    amount: int
     days_late: int
     paid: bool
+
+
+class PaymentIn(BaseModel):
+    """Settling one fine, in full or in instalments."""
+
+    fine_id: int = Field(ge=1)
+    instalments: int = Field(default=1, ge=1, le=4)
+
+
+class PaymentOut(BaseModel):
+    fine_id: int
+    amount: int
+    instalments: list[int]
+    settled_at: datetime | None = None
+
+
+class WaiverIn(BaseModel):
+    fine_id: int = Field(ge=1)
+    reason: str = Field(min_length=3, max_length=255)
+
+
+class MemberAccountOut(BaseModel):
+    """What one member owes the branch right now."""
+
+    member_id: int
+    fines_raised: int
+    outstanding_paise: int
+    settled: int
