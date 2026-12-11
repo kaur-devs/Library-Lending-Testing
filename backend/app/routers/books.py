@@ -26,7 +26,7 @@ def as_out(book: Book, copies_free: int) -> BookOut:
         title=book.title,
         author=book.author,
         total_copies=book.total_copies,
-        copies_available=copies_free,
+        available=copies_free,
     )
 
 
@@ -99,3 +99,38 @@ async def update_copies(
     await db.commit()
 
     return as_out(book, await copies_available(db, book))
+
+
+@router.get("/{book_id}/availability")
+async def availability_breakdown(
+    book_id: int, db: AsyncSession = Depends(get_db)
+) -> dict:
+    """Owned, out and free for one title, for the shelf display.
+
+    The dashboard was deriving this from the list endpoint, which meant
+    it went stale as soon as anything was borrowed.
+    """
+    book = await repository.get_book(db, book_id)
+
+    on_loan = await repository.count_on_loan(db, book_id)
+    free = await copies_available(db, book)
+
+    # Shown as a word rather than a number, because "3 of 5 out" is
+    # what the desk says out loud and the shelf display is read from
+    # across a room.
+    if free == 0:
+        state = "all out"
+    elif free == book.total_copies:
+        state = "all in"
+    else:
+        state = "some out"
+
+    return {
+        "state": state,
+        "book_id": book.id,
+        "title": book.title,
+        "shelf": repository.shelf_label(book),
+        "total_copies": book.total_copies,
+        "on_loan": on_loan,
+        "available": free,
+    }

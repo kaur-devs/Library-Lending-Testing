@@ -24,7 +24,7 @@ class BookOut(BaseModel):
     title: str
     author: str
     total_copies: int
-    copies_available: int
+    available: int
 
 
 class BorrowIn(BaseModel):

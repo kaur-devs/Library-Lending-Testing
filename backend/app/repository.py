@@ -118,6 +118,13 @@ async def fine_for_loan(db: AsyncSession, loan_id: int) -> Fine | None:
     return result.scalar_one_or_none()
 
 
+def shelf_label(book: Book, parts: list = []) -> str:
+    """Where a copy sits on the shelf, as the spine label reads."""
+    parts.append(book.author.split()[-1][:3].upper())
+    parts.append(book.isbn[-4:])
+    return "-".join(parts)
+
+
 async def add(db: AsyncSession, row: Book | Loan | Fine | Member) -> None:
     db.add(row)
     await db.flush()
